@@ -957,3 +957,54 @@ the app's loader, with 1,000 paired bootstrap draws. The wall time was 20.9 minu
    validation only (for example, site-clustered upper bound ≤ 1%, per H10). Then test criterion B
    on CrUX 2026-11 sites new since 2026-10 (part 3, about 2026-12-08). That data is still unseen.
    The bank and the early holdout are now spent and cannot choose a threshold.
+
+## 2026-12-06
+
+### Whole-system evaluation (user: "measure the whole M-PHISH system")
+
+The question: does the rest of M-PHISH add accuracy on top of the hostname CNN? The CNN was the
+candidate `cnn-v3wide-c13-ensemble3` throughout; the multimodal model stayed unconfigured, as in
+the project's `.env`. Scripts: `research/whole_system/`.
+
+**Offline (`offline_eval.py`, `build_report(remote=False)`).** 3,000 random hostnames each from
+the P11-early test split and sealed set. Accuracy 85.70% (test) and 72.53% (sealed), and the
+report's verdict equals the CNN's on all 6,000. Without pages nothing else can raise a warning:
+- the multimodal model is unconfigured;
+- `services/domain/analyzer.py` is a stub ("collector_not_run");
+- the URL rules sum to at most 24 of the 50 points a HIGH needs.
+
+**Collector bugs found and fixed first (commit `54df4d1`).** `CRAWLER_URL` was unset and the
+collector is not in `docker-compose.yml`, so no report had fetched a page. Started locally, it
+returned "unavailable" for every page:
+- `fetch` called `settimeout` on the socket after `http.client` had closed it at the end of the
+  body.
+- On Windows the subprocess printed non-cp1252 pages to a cp1252 pipe and crashed.
+
+Both are fixed, with tests (the socket test fails before the fix). Windows also needs
+`SSL_CERT_FILE` set to the certifi bundle, because its root store fills lazily.
+
+**Live (`live_eval.py`, `build_report(remote=True)`).** Every unique origin on the 2026-12-06
+OpenPhish feed (272; feed sha256 `4f8dce28…a56e`) and 300 seeded random sites from the sealed
+legitimate bank. No errors. Results are in `runs/research/S1-live-system/results.jsonl` (sha256
+`70418deb…634b`).
+
+| | Phishing (272) | Legitimate (300) |
+| --- | ---: | ---: |
+| Page fetched | 211 (78%) | 238 (79%) |
+| Flagged by the system (HIGH/CRITICAL) | 161 (59.2%) | 5 (1.67%) |
+| Flagged by the CNN alone | 159 (58.5%) | 2 (0.67%) |
+| Added by page evidence | 2 | 3 |
+| Home page has a password field | 17 | 33 |
+
+- **System accuracy 79.72% vs 79.90% for the CNN alone.** The page checks add 2 detections and
+  3 false alarms (2 for "executable or script link", 1 for an unrelated form destination).
+- **Why the page checks rarely fire:**
+  - Reports inspect only the origin (`redact_url` drops the path; 110 of the 300 feed URLs had
+    one), while phishing kits usually sit on a path.
+  - The collector executes no JavaScript, and platform-hosted kits (`pages.dev`, `workers.dev`,
+    `vercel.app`: 99 of 272) usually render their forms with it.
+  - 37 phishing origins failed TLS verification.
+- **Verdict.** Today the CNN carries almost all of the system's detection. The largest
+  whole-system gains are in collection: inspect the reported path (behind the existing privacy
+  rule), add sandboxed rendering, and implement the domain-age collector. They are not in the
+  CNN.
