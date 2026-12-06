@@ -83,6 +83,10 @@ def fetch(url, deadline):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Collection timeout.")
+            # http.client closes the socket once the body is complete (Connection: close),
+            # so the end of the body is detected here, not by an empty read.
+            if response.isclosed():
+                break
             sock.settimeout(min(3, remaining))
             chunk = response.read(min(16384, 1_000_001 - len(body)))
             if not chunk:
@@ -171,10 +175,13 @@ def inspect(payload: Target):
         slots.release()
 
 
+def main(stdin=None, stdout=None):
+    # UTF-8 bytes, not print(): the console code page (cp1252 on Windows) cannot encode
+    # every character a page may contain, and the parent parses the bytes as UTF-8 JSON.
+    stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
+    result = collect(Target.model_validate_json(stdin.read(32768)))
+    stdout.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+
+
 if __name__ == "__main__":
-    print(
-        json.dumps(
-            collect(Target.model_validate_json(sys.stdin.buffer.read(32768))),
-            ensure_ascii=False,
-        )
-    )
+    main()
