@@ -440,3 +440,47 @@ def test_t2_site_upper_bound_and_selection():
     assert site_upper_fpr(p[negative] >= below, inverse, counts) > 0.01
     # Clustering makes it stricter than a hostname-level 1% FPR cut would be.
     assert t > np.quantile(p[negative], 0.99)
+
+
+def test_phase11_final_refuses_to_build_before_the_data_exists():
+    import datetime
+
+    from research.hostname_cnn import phase11_final
+
+    with pytest.raises(SystemExit, match="on or after 2026-12-08"):
+        phase11_final.build(datetime.date(2026, 12, 7))
+
+
+def test_phase11_final_selection_excludes_earlier_and_blocked_hosts():
+    from research.hostname_cnn.phase11_final import select_new
+
+    new = {h: h for h in ["new.example", "old.example", "x.blocked.com", "amiprotected.it"]}
+    kept, counts = select_new(new, {"old.example"}, {"blocked.com"}, set())
+    assert kept == ["new.example"]
+    assert counts["listed earlier"] == 1 and counts["blocked registered domain"] == 1
+    assert counts["feed test domain"] == 1 and counts["kept"] == 1
+
+
+def test_phase11_final_summary_and_verdict_run_end_to_end():
+    from research.hostname_cnn.phase11_final import summarize
+
+    rng = np.random.default_rng(0)
+    y = np.r_[np.zeros(3000), np.ones(400)].astype(int)
+    weak = rng.normal(0, 1, len(y)) + 1.5 * y
+    strong = weak + 1.0 * y
+    sites = np.array([f"s{i % 500}.com" for i in range(len(y))])
+    groups = {"first half": np.arange(len(y)) < len(y) // 2}
+    strict = {"calibration_slope": 1.0, "calibration_intercept": -3.0, "threshold": 0.9}
+    loose = strict | {"threshold": 0.05}
+    artifacts = {"deployed": strict, "candidate_t2": strict, "candidate_previous_threshold": loose}
+    results, verdict = summarize(artifacts, y, {"deployed": weak, "candidate": strong}, groups,
+                                 sites, 50)  # fmt: skip
+    json.dumps(results, default=float)
+    assert verdict["A_detection"] == "pass" and verdict["B_false_alarms"] == "pass"
+    low, high = results["candidate_t2"]["operating"]["all"]["fpr_site_ci95"]
+    assert 0 <= low <= high <= 1
+    # B is decided at T2 only; a loose threshold elsewhere cannot change the verdict.
+    assert results["candidate_previous_threshold"]["operating"]["all"]["fpr"] > 0.01
+    loose_t2 = artifacts | {"candidate_t2": loose}
+    _, fails = summarize(loose_t2, y, {"deployed": weak, "candidate": strong}, groups, sites, 50)
+    assert fails["B_false_alarms"] == "fail" and not fails["deploy"]

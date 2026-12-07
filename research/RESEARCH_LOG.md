@@ -1069,3 +1069,31 @@ data no decision has used.
   sealed test"; it is still confirmed with them before `.env` changes.
 - **Fail:** the deployed model stays. This data is then spent and cannot choose another
   threshold.
+
+### T2 chosen (validation only; `runs/cnn-v3wide-c13-ensemble3-t2/threshold.json`, git `d0ce33c`, clean)
+
+`threshold_t2.py` ran in under a minute. It used 38,206 legitimate registered domains and
+2,000 domain-resampling draws.
+
+| | Previous threshold | **T2** |
+| --- | ---: | ---: |
+| Threshold | 0.8466 | **0.8847** |
+| Site-clustered FPR upper bound (validation) | 1.43% | **0.99%** |
+| Validation FPR (Wilson 95%) | 0.91% [0.83, 1.00] | **0.64%** [0.57, 0.71] |
+| Validation FPR without `yupoo.com` | 0.68% | 0.48% |
+| Validation recall | 59.3% | **56.3%** |
+| Calibration split FPR / recall (reporting only) | 0.59% / 62.4% | 0.38% / 59.6% |
+
+- **The price is 3 points of recall at the threshold**, to protect the 1% false-alarm limit
+  against site clustering. Ranking, and therefore recall at any fixed FPR, is unchanged:
+  the weights are identical.
+- `yupoo.com` is still the largest single source of validation false alarms: 76 hostnames.
+- **Export:** `runs/cnn-v3wide-c13-ensemble3-t2/url_cnn.json`, SHA-256
+  `d60f27df440a9d9be200b0f518393ed2b08f078d0662ef2de7cfb0688859cc69`. The tensors and
+  calibration are byte-for-byte those of `6301ab4b…10ca8`. The app's loader accepted it and
+  matched the validation probability and decision on 500 sampled hostnames.
+- **Phase 11-final is ready** (`phase11_final.py`, 3 new tests, 28 research tests pass).
+  - `build` refuses to run before 2026-12-08, or before CrUX 2026-11 is published.
+  - `score` needs the unlock and runs once.
+  - The pinned candidate is the T2 SHA-256 above.
+- **The app is unchanged:** `.env` still serves `cnn-v3-fresh`.

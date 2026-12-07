@@ -3,7 +3,7 @@
 Research toward the next version of M-PHISH's hostname model. The deployed model
 (`cnn-v3-fresh`) is unchanged, and the app never imports anything in this folder.
 
-## Status (2026-11-27)
+## Status (2026-12-07)
 
 - **Phase 1 audit:** done. See `phase1/`.
 - **Wave 1 (one seed per idea):** finished.
@@ -50,6 +50,15 @@ Research toward the next version of M-PHISH's hostname model. The deployed model
   - The app is unchanged. The next step is a product decision or a stricter threshold; see the
     last entry in `RESEARCH_LOG.md`.
 
+- **Stricter threshold T2 (2026-12-07):** chosen on validation only, by a rule pre-registered
+  before computing.
+  - Threshold 0.8847 (was 0.8466). Site-clustered FPR upper bound 0.99% (was 1.43%).
+  - Validation recall 56.3% (was 59.3%). Same weights.
+  - Export: `runs/cnn-v3wide-c13-ensemble3-t2/`.
+  - **Next:** `phase11_final.py build`, then `score`, once CrUX 2026-11 is published (from
+    2026-12-08). It confirms T2 on new sites and new phishing. A pass means proposing the
+    switch to the user.
+
 Every decision, with its evidence, is in [`RESEARCH_LOG.md`](RESEARCH_LOG.md).
 
 ## Layout
@@ -65,6 +74,7 @@ Every decision, with its evidence, is in [`RESEARCH_LOG.md`](RESEARCH_LOG.md).
 | `hostname_cnn/calibration.py` | H10: calibrator comparison, threshold stability, false alarms by site |
 | `hostname_cnn/final_build.py` | Merges finished runs into one ensemble artifact and checks it on every hostname |
 | `hostname_cnn/phase11_early.py` | The early final test: builds the new-phishing holdout and scores both models once |
+| `hostname_cnn/threshold_t2.py`, `phase11_final.py` | The stricter threshold (T2) and its one-time confirmation on data published after 2026-12-08 |
 | `hostname_cnn/export_production.py` | Converts a final build to the app's `m-phish-charcnn-v3-wide` format and checks the app's loader on every hostname |
 | `hostname_cnn/tests/` | Tests for parity, invariances, metrics and safeguards |
 
@@ -80,6 +90,8 @@ python -m research.hostname_cnn.calibration --name <name> --runs <run> ...
 python -m research.hostname_cnn.final_build --name <name> --runs <run> ...
 python -m research.hostname_cnn.export_production --build F-<name>
 python -m research.hostname_cnn.phase11_early build|score   # score needs the Phase 11 unlock
+python -m research.hostname_cnn.threshold_t2
+python -m research.hostname_cnn.phase11_final build|score   # from 2026-12-08
 ```
 
 Runs are written to `runs/research/<id>/`. That folder and the datasets under `data/feeds/`
