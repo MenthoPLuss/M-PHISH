@@ -1008,3 +1008,64 @@ legitimate bank. No errors. Results are in `runs/research/S1-live-system/results
   whole-system gains are in collection: inspect the reported path (behind the existing privacy
   rule), add sandboxed rendering, and implement the domain-age collector. They are not in the
   CNN.
+
+## 2026-12-07
+
+### Plan — stricter threshold (T2) and the final confirmation (Phase 11-final), written before any number is computed
+
+The user asked to take the CNN to the next step. The logged next step is option 2 of the
+Phase 11-early entry: a stricter threshold chosen on validation only, then confirmed once on
+data no decision has used.
+
+**Fixed before computing:**
+- **Weights unchanged.** The candidate stays `cnn-v3wide-c13-ensemble3` (SHA-256 `6301ab4b…10ca8`,
+  the same Platt slope and intercept). Only the threshold changes. Nothing is retrained.
+- **Rule T2 (validation split of `F-c13-ensemble3`, the 75,961 hostnames in its `scores.npz`):**
+  - Compute Platt probabilities with the build's own calibration.
+  - Group legitimate hostnames by registered domain (`registrable_domain`).
+  - For a threshold t, the FPR uncertainty comes from 2,000 bootstrap draws that resample whole
+    registered domains (seed 2026, the same draws for every t). The upper bound is the 97.5th
+    percentile of the FPR over the draws.
+  - **T2 = the smallest t whose upper bound is ≤ 1.0%.** It is the highest-recall threshold
+    whose false-alarm rate stays under 1%, even when one site with many user subdomains
+    (`yupoo.com`) happens to land in the test data.
+- **No other data informs T2.** The test split, the bank and the early holdout are spent and are
+  not read.
+- **Export:** `runs/cnn-v3wide-c13-ensemble3-t2/url_cnn.json` has the same tensors and a new
+  threshold and `model_version`. `release_gate` stays `failed`. Its SHA-256 is recorded here
+  before the final test is built.
+
+**Phase 11-final, built only from snapshots published on or after 2026-12-08:**
+1. **New legitimate sites:**
+   - Hostnames of CrUX 2026-11 origins absent from CrUX 2026-10.
+   - Excluded:
+     - a registered domain or name stem in the h1-v2 dataset;
+     - a registered domain in the lockbox bank;
+     - a hostname or registered domain on the 2026-11-24 Phishing.Database list, the early
+       holdout or any phishing feed used here;
+     - invalid hostnames.
+   - At most 200,000 kept (seeded sample, seed 2026).
+2. **New phishing:**
+   - Hostnames on the OpenPhish community feed and the Phishing Army blocklist downloaded on
+     the build day, absent from:
+     - the 2026-11-24 Phishing.Database list;
+     - the 2026-11-27 feeds (so phishing newer than the early holdout);
+     - the 2026-12-06 OpenPhish feed.
+   - The same exclusions as part 1, plus feed test domains and registered domains in the new
+     legitimate set.
+3. **Models:** the deployed `cnn-v3-fresh` at its threshold, and the candidate at T2. Both are
+   scored by the app's own loader. The candidate at its old threshold (0.8466) is reported for
+   reference only; it cannot pass, because B decides on T2.
+
+**Pass criteria for deploying the candidate at T2 (both must hold):**
+- **A. Detection:** the paired bootstrap 95% lower bound (1,000 draws) of recall at 1% FPR
+  (candidate − deployed) on new legitimate + new phishing is above −0.5 points. Fewer than 300
+  phishing hostnames makes A inconclusive.
+- **B. False alarms:** the candidate's FPR at T2 on the new legitimate sites has a Wilson 95%
+  upper bound of 1.0% or less. The site-clustered interval is reported, not decided on.
+
+**After the test:**
+- **Pass:** the switch is proposed to the user. The user said on 2026-11-27 "deploy after the
+  sealed test"; it is still confirmed with them before `.env` changes.
+- **Fail:** the deployed model stays. This data is then spent and cannot choose another
+  threshold.
