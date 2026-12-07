@@ -415,3 +415,28 @@ def test_phase11_early_summary_and_verdict_run_end_to_end():
     swapped = {"deployed": z["candidate"], "candidate": z["deployed"]}
     _, worse = summarize(artifacts, y, y, swapped, groups, groups, 400, 50)
     assert worse["A_detection"] == "fail" and not worse["deploy"]
+
+
+def test_t2_site_upper_bound_and_selection():
+    from research.hostname_cnn.threshold_t2 import domain_draws, select_t2, site_upper_fpr
+
+    rng = np.random.default_rng(0)
+    # 2,000 legitimate hostnames on 400 ordinary sites, plus one site with 300 subdomains that
+    # all score high (the yupoo pattern); 1,000 phishing hostnames scoring high.
+    sites = np.array([f"s{i % 400}.com" for i in range(2000)] + ["big.com"] * 300 + ["p"] * 1000)
+    y = np.r_[np.zeros(2300), np.ones(1000)].astype(int)
+    p = np.r_[rng.uniform(0, 0.8, 2000), rng.uniform(0.7, 0.9, 300), rng.uniform(0.6, 1, 1000)]
+    negative = y == 0
+    inverse, counts = domain_draws(sites[negative], 300, 1)
+    assert site_upper_fpr(np.ones(negative.sum(), bool), inverse, counts) == 1.0
+    assert site_upper_fpr(np.zeros(negative.sum(), bool), inverse, counts) == 0.0
+
+    chosen = select_t2(y, p, sites, limit=0.01, draws=300, seed=1)
+    t = chosen["threshold"]
+    assert chosen["site_upper_fpr"] <= 0.01
+    # The next lower candidate breaks the limit, so T2 is the smallest qualifying threshold.
+    candidates = np.unique(np.append(p, 1.0))
+    below = candidates[np.searchsorted(candidates, t) - 1]
+    assert site_upper_fpr(p[negative] >= below, inverse, counts) > 0.01
+    # Clustering makes it stricter than a hostname-level 1% FPR cut would be.
+    assert t > np.quantile(p[negative], 0.99)
