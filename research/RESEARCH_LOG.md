@@ -1145,3 +1145,47 @@ CNN warning gives.
 - Reported: CNN at T2 alone, age alone, and CNN or young domain.
 - **Adopt in the app** only if, on this sample, "CNN or young domain" has higher accuracy than
   the CNN alone, and its extra false alarms are at most 1% of the legitimate sites.
+
+### Phase 11-final results (`runs/research/P11-final/results.json`, git `9f27fca`, clean, 6.2 min)
+
+124,028 new legitimate sites (CrUX 2026-11) and 16,874 new phishing hostnames (2026-12-13
+feeds). Both models were scored once by the app's loader, with 1,000 paired bootstrap draws.
+
+**Verdict: A passes, B fails. By the pre-registered rule, the candidate at T2 is not
+deployed.**
+
+| Criterion | Result | Rule |
+| --- | --- | --- |
+| A. Recall at 1% FPR (candidate − deployed) | +5.61 pts [+4.84, +6.30] → **pass** | lower bound > −0.5 |
+| B. Candidate FPR at T2 on new sites | 1.20%, Wilson [1.14, 1.27] → **fail** | upper bound ≤ 1.0% |
+
+| Metric | Deployed `cnn-v3-fresh` | Candidate (same weights at either threshold) |
+| --- | ---: | ---: |
+| ROC-AUC | 0.8601 | 0.8673 (+0.0072 [+0.0053, +0.0090]) |
+| pAUC (FPR ≤ 1%) | 0.5717 | 0.6009 (+0.0292 [+0.0262, +0.0321]) |
+| Recall at 0.1% / 1% FPR | 7.1% / 21.5% | 13.8% / 27.2% |
+| **FPR at own threshold, all new sites** | **3.25%** [3.15, 3.35] | **1.20%** [1.14, 1.27] at T2; 1.78% at 0.8466 |
+| FPR, ICANN suffixes (121,271) | 1.93% | **0.97%** at T2 |
+| FPR, hosting platforms (2,757) | 61.4% | **11.7%** at T2 |
+| Recall at own threshold | 36.8% | 28.9% at T2 (33.4% at 0.8466) |
+| Recall at threshold, OpenPhish (219) | 83.6% | 54.3% at T2 |
+
+**Reading:**
+- **Ranking.** On data newer than every decision, the candidate ranks better than the deployed
+  model at every low-FPR point. The Phase 11-early ranking result replicates.
+- **Brand-new websites get more false alarms from both models.** The deployed model's FPR is
+  3.25% against 1.59% on the older bank. T2 roughly halves the gap between the candidate's
+  validation FPR and its FPR on new sites (1.78% → 1.20%), but does not close it. On
+  ICANN-suffix sites T2 is at 0.97%; platform sites, 2% of the set, add the rest.
+- **Strictness costs recall.** At T2 the candidate catches fewer phishing hostnames at its own
+  threshold than the deployed model at its looser one (28.9% vs 36.8%). The deployed model buys
+  that with almost three times the false alarms.
+- **The rule is not reinterpreted.** B fails, so this does not count as a passed deployment
+  test. This data is now spent and cannot choose another threshold.
+
+**State of the app (a product decision, recorded as such).** On 2026-12-13, before this test,
+the user asked to connect the candidate. `.env` serves `cnn-v3wide-c13-ensemble3-t2`, with
+`cnn-v3-fresh` kept as comments. The test does not reverse that: on every measure here the
+connected model has fewer false alarms (1.20% vs 3.25%) and better ranking than the model it
+replaced. It remains `release_gate: failed` and runs only with `ML_CNN_ALLOW_UNGATED=true` in
+development.
