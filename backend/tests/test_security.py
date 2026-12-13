@@ -161,3 +161,13 @@ def test_collector_subprocess_output_is_utf8_whatever_the_console_code_page(monk
     out = io.BytesIO()
     collector.main(io.BytesIO(b'{"url": "https://example.com"}'), out)
     assert json.loads(out.getvalue().decode("utf-8")) == {"title": title}
+
+
+def test_collector_tls_context_verifies_and_trusts_the_bundled_roots():
+    import ssl
+
+    from backend.app.collector import tls_context
+
+    context = tls_context()
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert context.cert_store_stats()["x509_ca"] > 100

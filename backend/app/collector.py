@@ -4,6 +4,7 @@ No browser execution, cookies, form submission or automatic binary downloads.
 Production requires the deployment network policy as a second boundary.
 """
 
+import contextlib
 import http.client
 import json
 import socket
@@ -25,6 +26,20 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 slots = threading.BoundedSemaphore(2)
 
 
+def tls_context() -> ssl.SSLContext:
+    """Verified TLS: the system root store plus the pinned Mozilla bundle (certifi).
+
+    Windows fills its root store lazily, so a fresh process can reject valid certificates
+    (example.com, for one) unless the bundle is loaded too. Verification stays mandatory.
+    """
+    context = ssl.create_default_context()
+    with contextlib.suppress(ImportError, OSError):
+        import certifi
+
+        context.load_verify_locations(certifi.where())
+    return context
+
+
 class Target(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(max_length=4096)
@@ -43,7 +58,7 @@ def fetch(url, deadline):
         if sock.getpeername()[0] not in addresses:
             raise TargetRejected("Connection destination mismatch.")
         if parsed.scheme == "https":
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            sock = tls_context().wrap_socket(sock, server_hostname=host)
             certificate = sock.getpeercert()
             tls = {
                 "available": True,

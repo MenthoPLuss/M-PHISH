@@ -1189,3 +1189,60 @@ the user asked to connect the candidate. `.env` serves `cnn-v3wide-c13-ensemble3
 connected model has fewer false alarms (1.20% vs 3.25%) and better ranking than the model it
 replaced. It remains `release_gate: failed` and runs only with `ML_CNN_ALLOW_UNGATED=true` in
 development.
+
+### Domain age: N chosen on the design set (S1, 2026-12-06): **60 days**
+
+`domain_age_eval.py design` → `runs/research/S2-domain-age/design.json`.
+
+- **A first attempt is set aside.** It ran 6 parallel lookups, which `rdap.org` rate-limited, so
+  only 44 of the 572 sites got an age; that attempt chose 90 days. Its output is kept as
+  `design.incomplete-lookups.json` and is not used.
+- **The rerun.** It used 2 workers with retries. 373 registry domains were resolved: 282 dated,
+  88 not found (mostly deleted phishing domains, or ccTLDs without RDAP) and 3 without a date.
+  Ages are known for 64 of 272 phishing sites and 228 of 300 legitimate sites.
+
+| Cut-off N | Accuracy | Recall | FPR | Extra false alarms |
+| --- | ---: | ---: | ---: | ---: |
+| none (system) | 79.72% | 59.19% | 1.67% | — |
+| 7 | 79.72% | 59.19% | 1.67% | 0 |
+| 14 | 80.77% | 61.40% | 1.67% | 0 |
+| 30 | 81.12% | 62.13% | 1.67% | 0 |
+| **60** | **81.12%** | **62.50%** | 2.00% | **1** |
+| 90 | 80.07% | 63.97% | 5.33% | 11 |
+| 180 | 77.27% | 64.71% | 11.33% | 29 |
+| 365 | 73.60% | 66.91% | 20.33% | 56 |
+
+The rule picks the largest N with at most 3 extra false alarms (1% of 300), which gives **N = 60**.
+Beyond 60 days, legitimate sites that are a few months old start to dominate.
+
+### Domain age measured on held-out data: **fails the adoption rule; kept as context only**
+
+`domain_age_eval.py evaluate --days 60` → `runs/research/S2-domain-age/evaluate.json`.
+
+**Data:** 400 new phishing and 400 new legitimate sites, sampled from the Phase 11-final sets
+with seed 2026. Ages are known for 368 of the phishing and 322 of the legitimate sites.
+
+**Lookups:** the first run was stopped at about 150 of 776 lookups because `rdap.org`
+rate-limited. `rdap.py` now queries each TLD's registry directly, from IANA's bootstrap file,
+and falls back to `rdap.org`. The run used 4 workers and resumed from the cache. No result had
+been computed before the restart.
+
+| Sample (800) | Accuracy | Recall [95%] | FPR [95%] | Precision |
+| --- | ---: | --- | --- | ---: |
+| CNN at T2 alone | 64.50% | 29.75% [25.5, 34.4] | 0.75% [0.26, 2.18] | 97.5% |
+| Domain younger than 60 days, alone | 72.75% | 64.75% [59.9, 69.3] | 19.25% [15.7, 23.4] | 77.1% |
+| CNN or young domain | **76.62%** | **73.25%** [68.7, 77.4] | **20.00%** [16.4, 24.2] | 78.6% |
+
+**Verdict: not adopted as a warning.** Accuracy rises by 12.1 points, but the extra false
+alarms are 19.25% of the legitimate sites, far above the pre-registered 1%.
+- **Why the design set did not show this.** Its legitimate sites came from the CrUX 2026-10
+  bank: established sites, of which 1 in 300 was younger than 60 days. Here they are sites new
+  to CrUX in 2026-11, and about one in five has a domain registered within 60 days.
+- **What follows.** Domain age separates phishing from established sites, but not from new
+  legitimate ones. A user who opens a brand-new shop or startup would be warned every time.
+
+**What the app does (decided after this result; no detection claim depends on it):**
+- With `DOMAIN_AGE_LOOKUP=true`, the report records the registration date and age.
+- A domain under 60 days old gets a CONTEXT note, "Recently registered domain", with weight 0.
+  The risk engine ignores CONTEXT, exactly as for the CNN's note, so the verdict is unchanged.
+- Enabled in the local `.env` together with `CRAWLER_URL`.
