@@ -1246,3 +1246,45 @@ alarms are 19.25% of the legitimate sites, far above the pre-registered 1%.
 - A domain under 60 days old gets a CONTEXT note, "Recently registered domain", with weight 0.
   The risk engine ignores CONTEXT, exactly as for the CNN's note, so the verdict is unchanged.
 - Enabled in the local `.env` together with `CRAWLER_URL`.
+
+### Final whole-system run on live sites (S3): the CNN does the detecting; page checks add nothing
+
+`final_live_eval.py` was committed in `aa718e6` (21:24) before the run started (21:25). It sets
+no pass/fail rule: it measures the app as configured. Outputs are in
+`runs/research/S3-final-live/` (`results.jsonl`, `summary.json`).
+
+**Setup:**
+- The app pipeline: the `cnn-v3wide-c13-ensemble3-t2` CNN, the local collector (origin page, no
+  JavaScript) and RDAP domain age.
+- A site counts as warned when the report level is HIGH or CRITICAL.
+
+**Data (568 sites, 0 errors):**
+- **Phishing.** 268 unique origins on the OpenPhish feed downloaded just before the run
+  (SHA-256 `a1a2b051…c64a`, the same file as the 20:14 download).
+- **Legitimate.** 300 new-site hostnames from the Phase 11-final set (seed 7), excluding the
+  400 used for domain age.
+
+| 568 live sites | Accuracy | Recall [95%] | FPR [95%] | Precision |
+| --- | ---: | --- | --- | ---: |
+| CNN at T2 alone | 76.58% | 52.24% [46.3, 58.1] | 1.67% [0.71, 3.84] | 96.6% |
+| Whole system (CNN + page checks; domain age is context) | 76.06% | 52.24% [46.3, 58.1] | 2.67% [1.36, 5.17] | 94.6% |
+
+**Reading:**
+- **Pages.** Fetched for 201 of 268 phishing sites and 224 of 300 legitimate ones. Of the 67
+  phishing failures, 41 were TLS errors, 12 timeouts and 11 DNS failures: many feed sites are
+  already down or broken within hours.
+- **Page checks caught no phishing site the CNN missed, and added 3 legitimate false alarms.**
+  The origin page alone, without JavaScript or following the phishing path, rarely shows the
+  credential form.
+- **Domain age, as a warning, would have added 19 phishing and 68 legitimate warnings.** That
+  repeats the S2 result; it stays context only.
+- **The CNN agrees with the larger test.** CNN false alarms here, 1.67% [0.71, 3.84], fit the
+  Phase 11-final 1.20% on 124,028 sites. Recall on today's OpenPhish (52.2%) fits the 54.3% on
+  OpenPhish in Phase 11-final.
+- **Levels.** Phishing: CRITICAL 1, HIGH 139, LOW 99, UNKNOWN 29. Legitimate: CRITICAL 2, HIGH
+  6, LOW 217, UNKNOWN 75. UNKNOWN means no page was collected and nothing was flagged; it is
+  not a warning.
+
+**What to say about the finished system:** on live sites it warns on about half of fresh
+phishing hostnames, and about 95% of its warnings are correct. About 1 legitimate site in 40–60
+is flagged. The hostname CNN carries the detection.

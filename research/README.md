@@ -1,9 +1,10 @@
 # Hostname CNN research
 
-Research toward the next version of M-PHISH's hostname model. The deployed model
-(`cnn-v3-fresh`) is unchanged, and the app never imports anything in this folder.
+Research toward the next version of M-PHISH's hostname model. The app never imports anything
+in this folder. Since 2026-12-13 the local `.env` serves the candidate at T2
+(`cnn-v3wide-c13-ensemble3-t2`) in place of `cnn-v3-fresh`, by the user's decision.
 
-## Status (2026-12-07)
+## Status (2026-12-13)
 
 - **Phase 1 audit:** done. See `phase1/`.
 - **Wave 1 (one seed per idea):** finished.
@@ -55,9 +56,21 @@ Research toward the next version of M-PHISH's hostname model. The deployed model
   - Threshold 0.8847 (was 0.8466). Site-clustered FPR upper bound 0.99% (was 1.43%).
   - Validation recall 56.3% (was 59.3%). Same weights.
   - Export: `runs/cnn-v3wide-c13-ensemble3-t2/`.
-  - **Next:** `phase11_final.py build`, then `score`, once CrUX 2026-11 is published (from
-    2026-12-08). It confirms T2 on new sites and new phishing. A pass means proposing the
-    switch to the user.
+- **Phase 11-final (2026-12-13): A passes, B fails.**
+  - Data: 124,028 new legitimate sites (CrUX 2026-11) and 16,874 new phishing hostnames.
+  - Passed (A): recall at 1% FPR is +5.61 points [+4.84, +6.30] over `cnn-v3-fresh`.
+  - Failed (B): the candidate's FPR at T2 on new sites is 1.20% [1.14, 1.27] against a 1.0%
+    limit. `cnn-v3-fresh` is at 3.25%, and on hosting platforms 61.4% against 11.7%.
+  - The user had connected the candidate before the test, and that decision stands. It is
+    still `release_gate: failed`.
+- **Domain age (RDAP, 2026-12-13): context only.**
+  - The 60-day rule was chosen on the 2026-12-06 set.
+  - On held-out new sites it adds 20% false alarms, against a 1% limit.
+  - The app shows a "Recently registered domain" note that never changes the verdict.
+- **Whole system on 568 live sites (S3, 2026-12-13):**
+  - Accuracy 76.1%, recall 52.2%, FPR 2.67%, precision 94.6%.
+  - The CNN alone: 76.6%, 52.2%, 1.67%, 96.6%.
+  - Page checks caught no extra phishing.
 
 Every decision, with its evidence, is in [`RESEARCH_LOG.md`](RESEARCH_LOG.md).
 
@@ -77,6 +90,7 @@ Every decision, with its evidence, is in [`RESEARCH_LOG.md`](RESEARCH_LOG.md).
 | `hostname_cnn/threshold_t2.py`, `phase11_final.py` | The stricter threshold (T2) and its one-time confirmation on data published after 2026-12-08 |
 | `hostname_cnn/export_production.py` | Converts a final build to the app's `m-phish-charcnn-v3-wide` format and checks the app's loader on every hostname |
 | `hostname_cnn/tests/` | Tests for parity, invariances, metrics and safeguards |
+| `whole_system/` | Whole-app measurements: domain age (`domain_age_eval.py`) and the final live run (`final_live_eval.py`) |
 
 ## Running
 
@@ -92,6 +106,9 @@ python -m research.hostname_cnn.export_production --build F-<name>
 python -m research.hostname_cnn.phase11_early build|score   # score needs the Phase 11 unlock
 python -m research.hostname_cnn.threshold_t2
 python -m research.hostname_cnn.phase11_final build|score   # from 2026-12-08
+python research/whole_system/domain_age_eval.py design|evaluate --days 60
+python research/whole_system/final_live_eval.py run --feed <feed.txt>   # collector on :8001
+python research/whole_system/final_live_eval.py summary
 ```
 
 Runs are written to `runs/research/<id>/`. That folder and the datasets under `data/feeds/`
