@@ -11,6 +11,7 @@ def database(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///" + str(tmp_path / "test.db"))
     monkeypatch.setenv("ALLOW_REGISTRATION", "true")
     monkeypatch.delenv("CRAWLER_URL", raising=False)
+    monkeypatch.delenv("DOMAIN_AGE_LOOKUP", raising=False)
     monkeypatch.delenv("ML_ARTIFACT_PATH", raising=False)
     monkeypatch.delenv("ML_CNN_ARTIFACT_PATH", raising=False)
     monkeypatch.setenv("EXTENSION_IDS", "a" * 32)

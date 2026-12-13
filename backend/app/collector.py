@@ -4,6 +4,7 @@ No browser execution, cookies, form submission or automatic binary downloads.
 Production requires the deployment network policy as a second boundary.
 """
 
+import contextlib
 import http.client
 import json
 import socket
@@ -25,6 +26,20 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 slots = threading.BoundedSemaphore(2)
 
 
+def tls_context() -> ssl.SSLContext:
+    """Verified TLS: the system root store plus the pinned Mozilla bundle (certifi).
+
+    Windows fills its root store lazily, so a fresh process can reject valid certificates
+    (example.com, for one) unless the bundle is loaded too. Verification stays mandatory.
+    """
+    context = ssl.create_default_context()
+    with contextlib.suppress(ImportError, OSError):
+        import certifi
+
+        context.load_verify_locations(certifi.where())
+    return context
+
+
 class Target(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(max_length=4096)
@@ -43,7 +58,7 @@ def fetch(url, deadline):
         if sock.getpeername()[0] not in addresses:
             raise TargetRejected("Connection destination mismatch.")
         if parsed.scheme == "https":
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            sock = tls_context().wrap_socket(sock, server_hostname=host)
             certificate = sock.getpeercert()
             tls = {
                 "available": True,
@@ -83,6 +98,10 @@ def fetch(url, deadline):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Collection timeout.")
+            # http.client closes the socket once the body is complete (Connection: close),
+            # so the end of the body is detected here, not by an empty read.
+            if response.isclosed():
+                break
             sock.settimeout(min(3, remaining))
             chunk = response.read(min(16384, 1_000_001 - len(body)))
             if not chunk:
@@ -171,10 +190,13 @@ def inspect(payload: Target):
         slots.release()
 
 
+def main(stdin=None, stdout=None):
+    # UTF-8 bytes, not print(): the console code page (cp1252 on Windows) cannot encode
+    # every character a page may contain, and the parent parses the bytes as UTF-8 JSON.
+    stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
+    result = collect(Target.model_validate_json(stdin.read(32768)))
+    stdout.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+
+
 if __name__ == "__main__":
-    print(
-        json.dumps(
-            collect(Target.model_validate_json(sys.stdin.buffer.read(32768))),
-            ensure_ascii=False,
-        )
-    )
+    main()

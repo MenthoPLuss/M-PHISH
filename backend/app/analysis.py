@@ -11,6 +11,7 @@ from .core.network import parse_target, redact_url
 from .services.campaign.analyzer import analyze_campaign_similarity
 from .services.claims.analyzer import analyze_deceptive_claims
 from .services.context.engine import build_relationships
+from .services.domain import rdap
 from .services.domain.analyzer import analyze as domain_unavailable
 from .services.download.analyzer import analyze_download
 from .services.identity.analyzer import analyze_identity
@@ -22,6 +23,8 @@ from .services.risk.engine import assess
 from .services.synthetic.analyzer import analyze_synthetic_content
 from .services.trust.engine import compute_authenticity, compute_digital_trust_profile
 from .services.webpage.analyzer import analyze_sync, parse_html, unavailable
+
+NEW_DOMAIN_DAYS = 60  # from the 2026-12-06 design set; context only (see domain_registration)
 
 
 def now():
@@ -46,6 +49,37 @@ def ev(category, title, description, source, confidence, severity, weight):
         "redacted_value": None,
         "contribution": {"scale": "rule_weight", "value": weight},
     }
+
+
+def domain_registration(domain, host):
+    """Attach the RDAP registration record; a recently registered domain is noted for context.
+
+    The note never changes the verdict. As a warning (HIGH below NEW_DOMAIN_DAYS) it failed its
+    held-out test: it also flagged 19% of brand-new legitimate sites (research/RESEARCH_LOG.md,
+    2026-12-13). Lookups run only if DOMAIN_AGE_LOOKUP=true.
+    """
+    registration = rdap.lookup(host)
+    domain = {**domain, "registration": registration}
+    if registration.get("availability") != "available":
+        return domain, []
+    age = registration["age_days"]
+    domain["age_days"] = age
+    if age >= NEW_DOMAIN_DAYS:
+        return domain, []
+    return domain, [
+        ev(
+            "CONTEXT",
+            "Recently registered domain",
+            f"{registration['domain']} was registered {age} days ago "
+            f"({registration['registered']}, public registry data). Phishing domains are "
+            "usually young, but so are many new legitimate sites, so this is context only "
+            "and does not change the assessment.",
+            "rdap",
+            0.9,
+            "MEDIUM",
+            0,
+        )
+    ]
 
 
 def select_warning_model(primary, secondary):
@@ -194,6 +228,9 @@ def build_report(
     if fixture_html is not None:
         raw_html = fixture_html[:1_000_000]
         page = parse_html(url, raw_html, "fixture")
+    if remote:
+        domain, age_evidence = domain_registration(domain, urlsplit(url).hostname or "")
+        evidence.extend(age_evidence)
     observation = context.get("observations")
     client_page = None
     if observation and observation.get("consent"):
