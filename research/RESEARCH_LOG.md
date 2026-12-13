@@ -1097,3 +1097,23 @@ data no decision has used.
   - `score` needs the unlock and runs once.
   - The pinned candidate is the T2 SHA-256 above.
 - **The app is unchanged:** `.env` still serves `cnn-v3-fresh`.
+
+## 2026-12-13
+
+### Phase 11-final sets built (20:21), before any scoring
+
+CrUX 2026-11 is published (`crux-202611.csv.gz`, SHA-256 `68ea8076…2d66`). `phase11_final.py build`
+ran with the pre-registered rules. The checksums are in the lockbox manifest (`phase11_final`).
+
+| Set | Hostnames | Filtering |
+| --- | ---: | --- |
+| New legitimate (CrUX 2026-11 hostnames absent from 2026-10) | **124,028** | 986,752 listed: 831,739 listed earlier, 23,410 on a blocked registered domain, 7,575 sharing an h1-v2 name stem |
+| New phishing (OpenPhish + Phishing Army, 2026-12-13) | **16,874** | 147,955 listed: 129,569 listed earlier, 876 on a blocked domain, 635 sharing a stem, 1 feed test domain |
+
+- **The legitimate set has fewer than the 200,000 cap**, so no sampling was needed.
+- **The phishing set by feed:** 219 hostnames come from OpenPhish and 16,872 from Phishing Army
+  (217 are on both).
+- **Procedural note.** The first build attempt was killed (exit 137) while downloading the
+  Phishing Army list, before anything was written. The same URL was then fetched with curl
+  (14:01Z edition, SHA-256 `ca4d45f8…0f54`) and placed in `data/feeds/2026-12-13/raw/`, and
+  the build reused it. No set was built twice.
