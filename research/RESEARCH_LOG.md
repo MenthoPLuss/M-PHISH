@@ -1117,3 +1117,31 @@ ran with the pre-registered rules. The checksums are in the lockbox manifest (`p
   Phishing Army list, before anything was written. The same URL was then fetched with curl
   (14:01Z edition, SHA-256 `ca4d45f8…0f54`) and placed in `data/feeds/2026-12-13/raw/`, and
   the build reused it. No set was built twice.
+
+### Plan — domain age (RDAP) as a whole-system signal, written before any lookup
+
+Goal: raise whole-system detection with the strongest cheap signal missing from M-PHISH. The
+domain collector is a stub and `age_days` reaches only the unconfigured multimodal model.
+
+**Component (`backend/app/services/domain/rdap.py`):**
+- Looks up the registry-level domain on `rdap.org`.
+- Off unless `DOMAIN_AGE_LOOKUP=true`, and only when the report fetches remotely.
+- The target site is never contacted.
+
+**Rule in the report:** if the domain is younger than N days, add DOMAIN evidence "Recently
+registered domain" (HIGH, weight 25). That alone raises the report to HIGH, the same floor a
+CNN warning gives.
+
+**Choosing N (`research/whole_system/domain_age_eval.py design`):**
+- Data: the 2026-12-06 live set (S1: 272 OpenPhish sites and 300 bank sites, with the recorded
+  system verdict).
+- Candidates: 7, 14, 30, 60, 90, 180 and 365 days.
+- N is the largest candidate whose extra false alarms (legitimate sites flagged only by age) are
+  at most 1% of the legitimate sites.
+
+**Measuring it (`evaluate --days N`):**
+- Data: a seeded sample of the Phase 11-final sets (400 new phishing and 400 new legitimate
+  sites, seed 2026), read only after Phase 11-final is scored. No domain-age decision uses it.
+- Reported: CNN at T2 alone, age alone, and CNN or young domain.
+- **Adopt in the app** only if, on this sample, "CNN or young domain" has higher accuracy than
+  the CNN alone, and its extra false alarms are at most 1% of the legitimate sites.
